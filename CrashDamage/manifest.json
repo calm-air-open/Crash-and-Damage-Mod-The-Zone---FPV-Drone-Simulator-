@@ -1,6 +1,6 @@
 {
   "name": "Crash & Damage",
-  "version": "0.1.1-beta",
+  "version": "0.2.0-beta",
   "game": "The Zone",
   "platform_targets": [
     "Windows",
@@ -8,19 +8,21 @@
     "Linux"
   ],
   "runtime_verified": [
-    "macOS local copied engine (see VALIDATION.md)"
+    "macOS tests; see VALIDATION.md for scope and remaining platform checks"
   ],
   "files": {
-    "runtime/core/crash_audio.gd": "b19555d0805f0d4212f00598cf9f16962d6b7f7887715109906e100113d87b56",
+    "runtime/core/coexistence.gd": "6483acfd695ab615d0442184c2e6e1a539866cfc40752fafed348a351e17136e",
+    "runtime/core/crash_audio.gd": "50f267e24e364d5696b3dd91de5b0a22984026854bdd1c340293caa7279d935b",
     "runtime/core/crash_export_audio.gd": "16cc26404c97ea79bbcbe608b809ed4154ed888835f572cf0663bd9a4688d8ed",
     "runtime/core/crash_export_ready.gd": "b1579e06f69bfd50f8141cd0643c631ffc694280b18096ffae2b1ef37e9b134f",
     "runtime/core/crash_history.gd": "9f2529655fe9b30065aca877b16e7afb14a9dfb5809cff17c4306beb2940e6c4",
     "runtime/core/impact_response.gd": "b90d32e0b336468c41b430cdb4a39e12bb62e0b8e9cf8452a2677a9bb8124724",
     "runtime/core/video_loss.gd": "5a11ac5ef1664434720d544052744bfdcefe2743f70d9588cf03752a70925986",
     "runtime/core/video_loss_osd.gd": "a734e311528f54c7c8255cc9b5cb78d83aa95188a45d3c1a573c57756ca287ed",
-    "runtime/loader.gd": "ec2b7d2db6572382ff41b9b8c526febc4eeacd42a89e21e7bb9d012e1b2a6ad0",
-    "runtime/modules/realistic_collisions/mod.gd": "2b859a03eb2f013e6838917eb207aa0fe6cf6c35bf8c2d486f3f9942347e62ec",
-    "runtime/modules/realistic_collisions/panel.gd": "0aeeb64e61d309dbbf39eb132c0cb5e01e079931e4036d6a916e8d9de5b8ca15",
-    "runtime/modules/realistic_collisions/replay.gd": "9a61504d96f50386fdabb52f2de0b22e7f1b6c895e409446109a265cc6459491"
+    "runtime/loader.gd": "f810ef5d4f50dc7a1ad8af27d1e206ec392a0bf61488908329b36cfd2f1dc00a",
+    "runtime/modules/realistic_collisions/mod.gd": "7ee1df3ec20dd80d640466d480b8b821d88ded63c68c4ab137c24d21f04121c3",
+    "runtime/modules/realistic_collisions/panel.gd": "a536f30db7755f55c00e7b17162f79f64515b3b3014fd2d70db46aa19415dcf7",
+    "runtime/modules/realistic_collisions/replay.gd": "6fcef5eab1aea66c6fec972544a83134265d4269c5ecdf4480f9465ffaf9690d",
+    "runtime/zonemod.cfg": "f1898672faa1cc947e7b279ba0e050a036abb6bad681b09d4b7aff47634c4e21"
   }
 }

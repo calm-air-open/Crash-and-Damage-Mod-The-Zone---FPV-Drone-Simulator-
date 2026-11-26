@@ -122,72 +122,109 @@ def check_files(target, state):
     if not backup.is_file() or sha(backup.read_bytes())!=state.get('before_sha256'):
         raise InstallError('Override backup changed; left installation intact.')
 
+def values(data):
+    """Read only simple Godot string values needed for loader selection."""
+    section = ''
+    result = {}
+    for line in data.decode('utf-8-sig').splitlines():
+        trimmed = line.strip()
+        match = re.fullmatch(r'\[([^\]]+)\]\s*(?:;.*)?',trimmed)
+        if match:
+            section=match[1];continue
+        if not trimmed or trimmed.startswith((';','#')) or '=' not in trimmed:continue
+        key,raw=trimmed.split('=',1)
+        if section not in ['autoload','zonemods']:continue
+        key=key.strip();raw=raw.strip()
+        try:
+            value,end=json.JSONDecoder().raw_decode(raw)
+            rest=raw[end:].strip()
+            if rest and not rest.startswith(';'):raise ValueError()
+        except ValueError:
+            value=None
+        result[(section,key)]=value
+    return result
+
+def zonemods_mode(folder, data, require_selected=True):
+    settings=values(data)
+    value=settings.get(('autoload','ZoneMods'))
+    if ('autoload','ZoneMods') not in settings:return False
+    if value not in ['*res://zonemods/zonemods.gd','res://zonemods/zonemods.gd']:
+        raise InstallError('An unrecognised ZoneMods loader is configured. Left all files unchanged.')
+    loader=folder/'zonemods/zonemods.gd'
+    if not loader.is_file():raise InstallError('The configured zonemods loader is missing. Repair that installation first.')
+    if require_selected:
+        selected=settings.get(('zonemods','mods'),'')
+        if not isinstance(selected,str):raise InstallError('The zonemods selection list is not a supported string. No settings were changed.')
+        if selected.strip() and 'CrashDamage' not in [item.strip() for item in selected.split(',')]:
+            raise InstallError('zonemods uses an explicit mod list. This installer will not edit it. Add CrashDamage to that list yourself, keeping the existing entries, then retry.')
+    return True
+
 def install(folder):
-    files = payload_files()
-    override = folder/'override.cfg'
-    before = config_bytes(override)
-    target = folder/'CrashDamage'
+    files=payload_files();override=folder/'override.cfg';before=config_bytes(override);target=folder/'CrashDamage'
+    integrated=zonemods_mode(folder,before)
     if target.exists():
-        state = state_for(folder)
-        check_files(target,state)
+        state=state_for(folder);check_files(target,state)
         if state['files']!={p:sha(d) for p,d in files.items()}:
             raise InstallError('A different version is installed. Uninstall it first; preferences will be kept.')
-        if before.count(block_for(folder))!=1:
-            raise InstallError('Owned override block changed; left installation intact.')
+        if integrated:return 'This version is installed and will load through zonemods. Open Crash & Damage or press F10.'
+        if state.get('mode','standalone')=='zonemods':raise InstallError('The zonemods startup entry is missing. Repair that loader, or uninstall/reinstall Crash & Damage standalone.')
+        if before.count(block_for(folder))!=1:raise InstallError('Owned modular startup block changed; left installation intact.')
         return 'This version is already installed.'
-    # Existing shared collision managers would double-own crash/replay behaviour.
-    if BEGIN in before or END in before or re.search(rb'^\s*(CrashDamage|ZoneMods)\s*=',before,re.M):
-        raise InstallError('A CrashDamage or ZoneMods loader is already configured. Remove/disable it with its own installer first.')
-    for name in [b'ZSteam',b'FPVOffline']:
-        if re.search(rb'^\s*'+name+rb'\s*=',before,re.M):
-            raise InstallError('This installer targets the normal licensed game, not an offline replacement.')
-    staging = Path(tempfile.mkdtemp(prefix='.CrashDamage-stage-',dir=folder))
-    prefix = b'' if not before or before.endswith(b'\n') else b'\n'
-    block = block_for(folder)
-    after = before+prefix+block
-    state = {'schema':1,'version':'0.1.1-beta','game_folder':str(folder),'files':{p:sha(d) for p,d in files.items()},'before_exists':override.exists(),'before_sha256':sha(before),'installed_override_sha256':sha(after),'prefix':prefix.decode('ascii'),'block':block.decode('utf-8')}
+    settings=values(before)
+    if BEGIN in before or END in before or ('autoload','CrashDamage') in settings:
+        raise InstallError('A CrashDamage loader is already configured. Remove it with its own installer first.')
+    for name in ['ZSteam','FPVOffline']:
+        if ('autoload',name) in settings:raise InstallError('An unsupported startup configuration is present. No files were changed.')
+    staging=Path(tempfile.mkdtemp(prefix='.CrashDamage-stage-',dir=folder))
+    prefix=b'' if not before or before.endswith(b'\n') else b'\n';block=b'' if integrated else block_for(folder)
+    after=before if integrated else before+prefix+block
+    state={'schema':1,'version':'0.2.0-beta','mode':'zonemods' if integrated else 'standalone','game_folder':str(folder),'files':{p:sha(d) for p,d in files.items()},'before_exists':override.exists(),'before_sha256':sha(before),'installed_override_sha256':sha(after),'prefix':prefix.decode('ascii'),'block':block.decode('utf-8')}
     try:
         for relative,data in files.items():
             path=staging/relative;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
         (staging/'override-before.bin').write_bytes(before)
         (staging/'install-state.json').write_text(json.dumps(state,indent=2)+'\n',encoding='utf-8')
-        if config_bytes(override)!=before:
-            raise InstallError('Override changed during install. Close the game and try again.')
+        if config_bytes(override)!=before:raise InstallError('Override changed during installation. Close the game and try again.')
         os.replace(staging,target)
-        try:
-            atomic(override,after)
-        except BaseException:
-            shutil.rmtree(target)
-            raise
+        if not integrated:
+            try:atomic(override,after)
+            except BaseException:shutil.rmtree(target);raise
     finally:
         if staging.exists():shutil.rmtree(staging)
-    return 'Installed. Start the game normally, then open Crash & Damage on the main menu or press F9.'
+    return ('Installed through zonemods without changing its files or settings. ' if integrated else 'Installed. ')+ 'Start the game normally; open Crash & Damage or press F10.'
 
 def uninstall(folder):
-    override = folder/'override.cfg';target = folder/'CrashDamage'
-    state = state_for(folder);check_files(target,state)
-    current = config_bytes(override)
-    block = state['block'].encode('utf-8')
-    if block!=block_for(folder) or current.count(block)!=1:
-        raise InstallError('Owned override block changed; refusing to remove unrelated configuration.')
+    override=folder/'override.cfg';target=folder/'CrashDamage';state=state_for(folder);check_files(target,state)
+    current=config_bytes(override)
+    if state.get('mode','standalone')=='zonemods':
+        # We never owned their override, loader, selection list or preferences.
+        shutil.rmtree(target)
+        return 'Uninstalled Crash & Damage only. Existing loader/settings and saved preferences preserved. If you manually listed CrashDamage, remove its name from that list yourself.'
+    block=state['block'].encode('utf-8')
+    if block!=block_for(folder):raise InstallError('Installation record changed; left files intact.')
+    if current.count(block)==0 and BEGIN not in current and END not in current and ('autoload','CrashDamage') not in values(current):
+        # Their later installation replaced our startup file. Our manifest now
+        # loads through zonemods; removing only our folder preserves that install.
+        shutil.rmtree(target)
+        return 'Uninstalled Crash & Damage only; the later startup configuration was preserved.'
+    if current.count(block)!=1:raise InstallError('Owned override block changed; refusing to alter unrelated configuration.')
     if sha(current)==state['installed_override_sha256']:
-        after = (target/'override-before.bin').read_bytes()
-        remove_override = not state['before_exists']
+        after=(target/'override-before.bin').read_bytes();remove_override=not state['before_exists']
     else:
-        after = current.replace(block,b'',1)
-        remove_override = False
-    # A later assignment can otherwise inherit our appended [autoload] section.
-    tail = current.split(block,1)[1]
-    tail_lines = [line.strip() for line in tail.splitlines() if line.strip() and not line.lstrip().startswith((b';',b'#'))]
-    if tail_lines and not tail_lines[0].startswith(b'['):
-        raise InstallError('Settings were appended inside the owned section; manual merge is required.')
+        tail=current.split(block,1)[1]
+        lines=[line.strip() for line in tail.splitlines() if line.strip() and not line.lstrip().startswith((b';',b'#'))]
+        # Preserve a shared section header if a later mod appended an autoload
+        # in this section; remove only our own assignment and ownership markers.
+        replacement=b'[autoload]\n' if lines and not lines[0].startswith(b'[') else b''
+        after=current.replace(block,replacement,1);remove_override=False
     if remove_override:override.unlink()
     else:atomic(override,after)
     shutil.rmtree(target)
-    return 'Uninstalled. Crash & Damage preferences and native game saves are preserved.'
+    return 'Uninstalled. Crash & Damage preferences and native saves are preserved.'
+
 
 def interactive():
-    print('Crash & Damage 0.1.1 beta — The Zone')
+    print('Crash & Damage 0.2.0 beta — The Zone')
     print('Close the game before installing or removing this mod.')
     action = input('Install [I], uninstall [U], or status [S]? ').strip().lower()
     action = {'i':'install','u':'uninstall','s':'status'}.get(action,action)

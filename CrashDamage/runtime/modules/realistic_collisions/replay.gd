@@ -23,7 +23,7 @@ var last_recorder_id := 0
 var running := true
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	process_priority = -90
+	process_priority = 20000
 	process_physics_priority = 110
 	var cfg := ConfigFile.new();cfg.load(controller.settings_path)
 	include_static = bool(cfg.get_value("export","collision_static",true))
@@ -73,7 +73,15 @@ func _process(_dt: float) -> void:
 	if is_instance_valid(toggle):toggle.disabled = replay.is_exporting()
 	var sound: AudioStreamPlayer = replay.get("_sound") as AudioStreamPlayer
 	if preview_audio.source!=sound:preview_audio.attach(sound)
+	preview_audio.restore_paused = replay_sound_paused
 	preview_audio.apply_gain(AUDIO.gain_at(HISTORY.audio_loss_at(track,replay.replay_time())))
+func replay_sound_paused() -> bool:
+	if not is_instance_valid(replay):return preview_audio.prior_paused
+	var playing = controller.property(replay,"_playing")
+	if playing is bool:
+		var checkbox := replay.get_node_or_null("%SoundCheckbox") as BaseButton
+		return not playing or (checkbox!=null and not checkbox.button_pressed)
+	return preview_audio.prior_paused
 func intercept_audio(current: Object, track: Object) -> void:
 	var native: Thread = current.get("_sound_thread")
 	if native==null:return

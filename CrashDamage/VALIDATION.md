@@ -1,38 +1,23 @@
-# 0.1.1 immediate prop-audio cut · 26 November 2026
+# Validation · 0.2.0 compatibility beta · 26 November 2026
 
-User flight found intermittent sound during the previous fade. This patch replaces per-frame volume attenuation with a dedicated, source-only muted route. Static cuts prop audio immediately and keeps it cut despite native volume/RPM updates, pause and replay transitions. Reset/disable restores routing without overwriting current volume. Shared spatial/pilot audio cooperates with the route and mutes its delayed pilot output; shared exports also cut the processed pilot track before other sources are mixed. Recordings with no crash-audio events bypass PCM processing.
+**51 focused native assertions and 27 installer checks pass locally.** Windows, Linux, clean Steam startup and the complete third-party collection remain unverified.
 
-Focused patch validation: 55 product/native audio/export checks, 32 existing crash/recovery checks and 24 existing GPU shared audio/export checks pass (111 native assertions), plus 21 installer tests. The audio checks include actual captured mixer samples under repeated volume writes, sustained silence, restoration, routing ownership, delayed pilot audio, exported PCM and replay seeks. The older encoded-export fixture stalled waiting for frame_post_draw while its window was occluded; explicitly drawing offscreen frames makes its full 24-check suite pass. This fixture change is confined to tests.
+## What was checked
 
-Windows/Linux and clean Steam-install acceptance remain unverified. Physical listening/flight acceptance of this patch is still required. No new all-platform compatibility claim is made. The prior 0.1.0 fade-specific checks below are historical and superseded by this patch.
+Checks ran in isolated macOS test environments with separate test settings and counters. The supplied collection was read without altering its source or settings. None of its scripts/assets is redistributed.
 
----
+- **39 compatibility/audio/export assertions:** standalone recovery; one active controller when startup entries overlap; an inert duplicate remains valid for another loader's settings page; public ZoneMods detection; native-reset-only recovery with prop/battery helpers; same-position resets; R and radio-reset observation by the unmodified helpers; their no-repair, never-refill and disarmed-refill policies; paused recovery; input focus; F9/F10 conflict handling without settings writes; settings pause restoration; unmodified pilot_audio routing/cached indices through mute, reset and enable/disable during static; already-paused source restoration; paused replay and native Sound-off on backward seek; native WAV silence; actual captured mixer silence despite repeated gain/pitch writes; actual resumed sound; native PNG+WAV export and saved static/reset frame timing.
+- **12 native-player assertions:** real autoload startup, actual Plaza scene and shipped player interfaces, source discovery, calibrated recovery adapter, freeze, pending sensitivity/reset, damage clearing and settings pause restoration; actual viewport R input causes exactly one native teleport and clears our failure while the unmodified third-party prop/battery helpers refresh.
+- **27 installer fixtures:** Windows/macOS/Linux folder layouts, embedded Linux executable, both install orders, default discovery and explicit-selection handling, unchanged third-party override/loader/preferences, later third-party settings/loader changes, standalone round trip, preserving subsequent unrelated autoloads/sections, old-version removal, conservative handling of unknown loaders, missing/edited/extra files and symbolic links. Platform folder fixtures do not establish execution on those platforms.
 
-# Validation · 26 November 2026
+## Loader and full-stack limits
 
-This is a **0.1.0 beta**, ready for testing by owners of The Zone.
+Full startup through zonemods has not been verified. The integrated installer is tested against temporary copies of the supplied loader/configuration, and runtime coordination is exercised through its public `get_mod`/`get_mods` interface.
 
-## Verified locally
+The collection's generated player/shader replacement packs (including flight_controller, mode_3d and video effects) were not generated, installed or run. Combined controller flight, aircraft tuning, contact behaviour across custom bodies, remote aircraft and all render/export combinations still require testing in a normally functioning installation of that collection. No multiplayer compatibility claim is made.
 
-170 selected native assertions pass on macOS with the locally copied Godot 4.7.2 game engine, plus 21 installer tests (191 total, without counting superseded/repeated runs):
+With prop_damage or battery_sag active, only native R/controller recovery is supported after resuming. Custom buttons/stick recovery are deliberately unavailable. Their battery can keep draining while the crashed drone is armed, following its existing policy. Our slider never controls their damage or battery behaviour. The audio cut preserves their effects/routing rather than deleting or resetting those effects.
 
-- 48 slider/settings/audio/replay/rendered-export checks: Off and maximum endpoints, monotonic sensitivity, pending changes, calibrated input adapter, source-only fade/restoration, independent visual/audio metadata, native recording/file reload/trim, saved PNG static boundaries, native WAV silence/reset, shared audio export integration, settings pause and visible Back.
-- 10 actual-autoload/native-player/Plaza checks: required interfaces, contact reporting, prop source, crash freeze, native respawn, pending sensitivity and pause restoration.
-- 26 existing/expanded manager/menu/phone/pause checks, including configuration while the module is disabled.
-- 30 existing durability and 32 crash/recovery/ownership checks.
-- 24 existing native GPU spatial/replay audio checks.
-- 21 installer checks on temporary fixtures: Windows/macOS/Linux layouts (including embedded Linux executable), paths with spaces/Unicode, round-trip removal, preserved existing settings/autoloads, conservative conflicts, edited files, changed ownership blocks/backups and symbolic links. Shell wrappers pass shell syntax checks. Windows CMD execution was not tested on Windows.
+Standalone sensitivity/recording features retain the previously tested implementation; this pass concentrates on changed coexistence, audio and startup paths. Collision-only export uses the native PNG+WAV backend; a newly encoded video container was not independently decoded in this pass. Windows/Linux execution, clean Steam installs on every OS, macOS bundle/security behaviour and full-collection acceptance remain tester requirements. Treat this as a compatibility beta.
 
-Rendered settings and exported crash frames were inspected. Sound verification examines synthesized/exported PCM, not a microphone recording or subjective listening acceptance. The engine's existing missing race_medium_2 node diagnostic is reproduced by the native Plaza fixture and is the sole explicitly allowed map diagnostic; it is not caused or repaired by the mod.
-
-All native tests use disposable runtime copies, separate counters and a separate native user directory. The offline test harness is not part of this pack. Native game files are referenced only from the recipient's own installation. The standalone loader preserves native Steam services; clean Steam startup was not exercised here.
-
-## Still requires platform testing
-
-- Windows and Linux execution, permissions, rendering, actual controllers and install/uninstall on those systems.
-- A clean normal Steam installation on each OS, including macOS bundle/security behaviour. The installer does not sign or patch the game or bypass security prompts.
-- Physical controller flight across representative aircraft/maps and normal game updates. Exact game build compatibility is not established beyond the local native interfaces tested here.
-- Listening acceptance for the fade and pilot-position propagation/reverb tails. No simulated motor spin-down, component damage, wreck tumbling or calibrated material/airframe fracture is claimed.
-- The new collision-only export path is verified through the native PNG+WAV backend. The native encoder/format options are unchanged; a new collision-only H.264 container was not independently decoded in this pass.
-
-The mod scripts are shared across platforms; Python 3.9+ is required only for the installer. Installation does not auto-detect a Steam library and conservatively refuses an existing ZoneMods loader. Do not label Windows/Linux as runtime-verified based on fixture layout tests.
+Please report issues with your game version, operating system, installed mods and reproduction steps.

@@ -1,5 +1,6 @@
 extends Node
 const VIDEO_LOSS = preload("../../core/video_loss.gd")
+const COEX = preload("../../core/coexistence.gd")
 const RESPONSE = preload("../../core/impact_response.gd")
 var impact = RESPONSE.new()
 const AUDIO = preload("../../core/crash_audio.gd")
@@ -87,7 +88,9 @@ func property(object: Object, key: String, fallback = null):
 	for item in object.get_property_list():
 		if item.name==key:return object.get(key)
 	return fallback
+func native_reset_only() -> bool:return COEX.native_reset_required(self)
 func read_recovery_axes() -> Dictionary:
+	if native_reset_only():return {}
 	if not stick_recovery or not is_instance_valid(player):return {}
 	var adapter: Object = property(player,"_input")
 	var settings := get_node_or_null("/root/ZSettings")
@@ -183,17 +186,26 @@ func reviewing_replay() -> bool:
 	return is_instance_valid(scene) and scene.has_method("open_replay") and is_instance_valid(scene.get("_replay"))
 
 func request_reset() -> void:
+	if native_reset_only():return
 	if not running or not recovering or resetting:return
 	resetting = true
 	call_deferred("reset_after_loss",recovery_serial)
 
 func _input(event: InputEvent) -> void:
+	if COEX.editing(self):return
 	if recovering and not reviewing_replay() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
+		if native_reset_only():
+			var gs := get_node_or_null("/root/ZGamestate")
+			# Their R observers intentionally ignore paused input. Require resume
+			# first rather than repairing only our model while theirs misses reset.
+			if gs!=null and bool(gs.get("is_paused")):get_viewport().set_input_as_handled()
+			return
 		request_reset()
 		get_viewport().set_input_as_handled()
 
 func reset_after_loss(serial: int = -1) -> void:
 	if serial != -1 and serial != recovery_serial:return
+	if native_reset_only():resetting = false;return
 	if not running or not recovering or not resetting:return
 	if reviewing_replay():
 		resetting = false
@@ -229,11 +241,12 @@ func _process(_dt: float) -> void:
 	var paused: bool = gs == null or gs.get("is_paused") != false or reviewing_replay()
 	screen.set_paused(paused)
 	reset_ui.visible = paused or show_help
-	reset_button.text = "Reset drone · R" if paused else "Reset drone · R / native reset"
+	reset_button.disabled = native_reset_only()
+	reset_button.text = ("Resume, then reset · R / controller" if paused else "Use native reset · R / controller") if native_reset_only() else ("Reset drone · R" if paused else "Reset drone · R / native reset")
 	if not is_instance_valid(crash_audio.source):crash_audio.attach(recovery_body.get_node_or_null("QuadAudio") as AudioStreamPlayer)
 	crash_audio.tick(elapsed)
 	var continued: bool = screen.tick(elapsed if not paused else 0.0)
-	if not paused and not resetting and stick_recovery and continued:request_reset()
+	if not paused and not resetting and not native_reset_only() and stick_recovery and continued:request_reset()
 
 func _physics_process(dt: float) -> void:
 	if not running:return

@@ -1,5 +1,11 @@
 extends Node
-const VERSION := "0.1.1-beta"
+const VERSION := "0.2.0-beta"
+const COEX = preload("core/coexistence.gd")
+var hotkey: int = KEY_F10
+var requested_hotkey: int = KEY_F10
+var hotkey_refresh := 0.0
+var zone_core: Node
+var primary_loader: Node
 var controller: Node
 var overlay: CanvasLayer
 var previous_mouse := Input.MOUSE_MODE_VISIBLE
@@ -12,7 +18,18 @@ var options: Control
 var back_button: Button
 var menu_button: Button
 var last_scene: Node
+func zm_init(core: Node, _dir: String) -> void:zone_core = core
+func zm_settings_status() -> String:
+	if is_instance_valid(primary_loader):return primary_loader.zm_settings_status()
+	return "Open Crash & Damage using its main-menu button or "+OS.get_keycode_string(hotkey)+". Preferences are independent of other mods."
 func _ready() -> void:
+	# A later collection install may leave both startup entries present. Own one
+	# instance without replacing their loader or changing its discovery list.
+	primary_loader = get_tree().get_first_node_in_group("crash_damage_loader")
+	if primary_loader!=null:
+		# Keep a valid inert entry for loaders/settings pages retaining this node.
+		set_process(false);set_process_input(false);return
+	add_to_group("crash_damage_loader")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if get_tree().get_first_node_in_group("zone_collision_video_loss")!=null:
 		fail("Another collision mod is already active. Remove the duplicate installation.");return
@@ -25,15 +42,25 @@ func _ready() -> void:
 	controller.settings_path = "user://mods/crash_damage/settings.cfg"
 	var issue: String = controller.prepare()
 	if not issue.is_empty():controller.free();controller = null;fail(issue);return
+	var preferences := ConfigFile.new()
+	preferences.load(controller.settings_path)
+	var saved_key := OS.find_keycode_from_string(str(preferences.get_value("interface","hotkey","F10")))
+	requested_hotkey = KEY_F10 if saved_key==KEY_NONE else saved_key
+	hotkey = COEX.safe_hotkey(self,requested_hotkey)
+	controller.process_priority = 20000
 	controller.name = "CrashDamageController"
 	add_child(controller)
-	print("[Crash & Damage] ",VERSION," · F9 opens settings · ",ProjectSettings.globalize_path(controller.settings_path))
+	print("[Crash & Damage] ",VERSION," · ",OS.get_keycode_string(hotkey)," opens settings · ",ProjectSettings.globalize_path(controller.settings_path))
 func fail(message: String) -> void:
 	push_warning("Crash & Damage: "+message)
 	call_deferred("show_error",message)
 func show_error(message: String) -> void:
 	var dialog := AcceptDialog.new();dialog.title = "Crash & Damage";dialog.dialog_text = message;dialog.min_size = Vector2i(320,100);add_child(dialog);dialog.popup_centered()
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	hotkey_refresh -= dt
+	if hotkey_refresh<=0.0:
+		hotkey = COEX.safe_hotkey(self,requested_hotkey)
+		hotkey_refresh = 1.0
 	var scene := get_tree().current_scene
 	if is_instance_valid(open_scene) and scene!=open_scene:close_options(false)
 	if scene==last_scene:return
@@ -65,7 +92,7 @@ func open_options() -> void:
 	var size := get_viewport().get_visible_rect().size;scroll.custom_minimum_size = Vector2(minf(380,maxf(300,size.x-64)),maxf(160,minf(600,size.y-120)));outer.add_child(scroll)
 	var column := VBoxContainer.new();column.size_flags_horizontal = Control.SIZE_EXPAND_FILL;scroll.add_child(column)
 	options = controller.create_panel();column.add_child(options)
-	var close := Button.new();close.text = "Back · F9 / Escape";close.custom_minimum_size.y = 42;outer.add_child(close);back_button = close;close.pressed.connect(close_options)
+	var close := Button.new();close.text = "Back · "+OS.get_keycode_string(hotkey)+" / Escape";close.custom_minimum_size.y = 42;outer.add_child(close);back_button = close;close.pressed.connect(close_options)
 	options.choice.grab_focus()
 func scene_exiting() -> void:close_options(false)
 func close_options(restore: bool = true) -> void:
@@ -82,7 +109,7 @@ func close_options(restore: bool = true) -> void:
 	open_scene = null
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode==KEY_F9:
+		if event.keycode==hotkey and not (event.ctrl_pressed or event.meta_pressed or event.alt_pressed or event.shift_pressed) and not COEX.editing(self):
 			if is_instance_valid(overlay):close_options()
 			else:open_options()
 			get_viewport().set_input_as_handled()
